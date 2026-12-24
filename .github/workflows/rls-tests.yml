@@ -1,0 +1,19 @@
+﻿name: Supabase RLS Harness
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  test-rls:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start Supabase local stack
+        run: supabase start
+      - name: Run pgTAP RLS tests
+        run: supabase test db
