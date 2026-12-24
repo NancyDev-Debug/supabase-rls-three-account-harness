@@ -1,7 +1,8 @@
 ﻿begin;
 create extension if not exists pgtap;
-select plan(12);
+select plan(13);
 
+-- 1. Schema-wide guard: verify RLS is enabled on all public tables
 select is(
   (
     select count(*)::int
@@ -13,6 +14,7 @@ select is(
   'All public tables have Row Level Security enabled'
 );
 
+-- Seed 3 anonymized accounts + 1 org + 2 documents (as superuser before switching role)
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-000000000001', 'consultant@tenant-a.test'),
   ('00000000-0000-4000-8000-000000000002', 'client@tenant-a.test'),
@@ -29,31 +31,48 @@ insert into public.project_documents (id, org_id, created_by, title, is_internal
   ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'Internal Audit Notes', true, 'draft'),
   ('20000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 'Client SOP Draft', false, 'draft');
 
+-- ============================================================
+-- ACCOUNT 1: CONSULTANT (Tenant A)
+-- ============================================================
 set local role authenticated;
 set local "request.jwt.claim.sub" = '00000000-0000-4000-8000-000000000001';
 set local "request.jwt.claims" = '{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}';
 
-select is((select count(*)::int from public.project_documents), 2, 'Consultant sees both internal and shared documents in Tenant A');
-
 select is(
-  (
-    with updated as (
-      update public.project_documents
-      set status = 'approved'
-      where id = '20000000-0000-4000-8000-000000000002'
-      returning 1
-    )
-    select count(*)::int from updated
-  ),
+  (select count(*)::int from public.project_documents),
+  2,
+  'Consultant sees both internal and shared documents in Tenant A'
+);
+
+with updated as (
+  update public.project_documents
+  set status = 'approved'
+  where id = '20000000-0000-4000-8000-000000000002'
+  returning 1
+)
+select is(
+  (select count(*)::int from updated),
   1,
   'Positive control: Consultant can approve Client Contributor document (1 row affected)'
 );
 
+-- ============================================================
+-- ACCOUNT 2: CLIENT CONTRIBUTOR (Tenant A)
+-- ============================================================
 set local "request.jwt.claim.sub" = '00000000-0000-4000-8000-000000000002';
 set local "request.jwt.claims" = '{"sub":"00000000-0000-4000-8000-000000000002","role":"authenticated"}';
 
-select is((select count(*)::int from public.project_documents), 1, 'Client Contributor sees only non-internal documents (1 row)');
-select is((select count(*)::int from public.project_documents where is_internal_only = true), 0, 'Client Contributor cannot read Consultant internal-only documents');
+select is(
+  (select count(*)::int from public.project_documents),
+  1,
+  'Client Contributor sees only non-internal documents (1 row)'
+);
+
+select is(
+  (select count(*)::int from public.project_documents where is_internal_only = true),
+  0,
+  'Client Contributor cannot read Consultant internal-only documents'
+);
 
 select throws_ok(
   $$
@@ -76,24 +95,34 @@ select throws_ok(
   'Client Contributor cannot self-approve an existing document'
 );
 
+with deleted as (
+  delete from public.project_documents
+  where id = '20000000-0000-4000-8000-000000000002'
+  returning 1
+)
 select is(
-  (
-    with deleted as (
-      delete from public.project_documents
-      where id = '20000000-0000-4000-8000-000000000002'
-      returning 1
-    )
-    select count(*)::int from deleted
-  ),
+  (select count(*)::int from deleted),
   0,
   'Client Contributor DELETE affects 0 rows (denied silently by RLS)'
 );
 
+-- ============================================================
+-- ACCOUNT 3: UNAFFILIATED OUTSIDER (Tenant B / No Org)
+-- ============================================================
 set local "request.jwt.claim.sub" = '00000000-0000-4000-8000-000000000003';
 set local "request.jwt.claims" = '{"sub":"00000000-0000-4000-8000-000000000003","role":"authenticated"}';
 
-select is((select count(*)::int from public.organizations), 0, 'Outsider cannot see Tenant A organization');
-select is((select count(*)::int from public.project_documents), 0, 'Outsider cannot read any Tenant A documents');
+select is(
+  (select count(*)::int from public.organizations),
+  0,
+  'Outsider cannot see Tenant A organization'
+);
+
+select is(
+  (select count(*)::int from public.project_documents),
+  0,
+  'Outsider cannot read any Tenant A documents'
+);
 
 select throws_ok(
   $$
@@ -105,29 +134,25 @@ select throws_ok(
   'Outsider is blocked from inserting into Tenant A'
 );
 
+with updated as (
+  update public.project_documents
+  set title = 'Hacked'
+  where id = '20000000-0000-4000-8000-000000000002'
+  returning 1
+)
 select is(
-  (
-    with updated as (
-      update public.project_documents
-      set title = 'Hacked'
-      where id = '20000000-0000-4000-8000-000000000002'
-      returning 1
-    )
-    select count(*)::int from updated
-  ),
+  (select count(*)::int from updated),
   0,
   'Outsider UPDATE affects 0 rows'
 );
 
+with deleted as (
+  delete from public.project_documents
+  where id = '20000000-0000-4000-8000-000000000002'
+  returning 1
+)
 select is(
-  (
-    with deleted as (
-      delete from public.project_documents
-      where id = '20000000-0000-4000-8000-000000000002'
-      returning 1
-    )
-    select count(*)::int from deleted
-  ),
+  (select count(*)::int from deleted),
   0,
   'Outsider DELETE affects 0 rows'
 );
