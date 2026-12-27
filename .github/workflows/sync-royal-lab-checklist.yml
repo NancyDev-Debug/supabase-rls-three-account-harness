@@ -39,7 +39,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: royal-lab-asana-checklist-${{ github.event.pull_request.number || github.sha || github.run_id }}
+  group: royal-lab-asana-checklist-${{ github.event.pull_request.merge_commit_sha || github.event.after || github.event.pull_request.number || github.sha || github.run_id }}
   cancel-in-progress: false
 
 jobs:
