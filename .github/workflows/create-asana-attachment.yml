@@ -2,7 +2,7 @@ name: Attach PR to Asana Task
 
 on:
   pull_request:
-    types: [opened, reopened]
+    types: [opened]
 
 jobs:
   create-asana-attachment-job:
