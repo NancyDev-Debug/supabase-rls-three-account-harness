@@ -1,0 +1,84 @@
+name: Sync Royal Lab Asana Checklist
+
+on:
+  pull_request:
+    branches: [main]
+    types:
+      - opened
+      - reopened
+      - edited
+      - converted_to_draft
+      - ready_for_review
+      - synchronize
+      - closed
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      task_ref:
+        description: "Asana task URL or milestone tag (for example: Step 20)"
+        required: true
+        type: string
+      action:
+        description: "Status to apply"
+        required: true
+        type: choice
+        options:
+          - in_progress
+          - in_review
+          - done
+        default: in_review
+      dry_run:
+        description: "Preview matched tasks without changing Asana"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: royal-lab-asana-checklist-${{ github.event.pull_request.merge_commit_sha || github.event.after || github.event.pull_request.number || github.sha || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  sync-checklist:
+    name: Synchronize Royal Lab checklist
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out trusted main-branch sync script
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Update matching Asana tasks
+        env:
+          ASANA_PAT: ${{ secrets.ASANA_PAT }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_ACTION: ${{ github.event.action || '' }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          PR_TITLE: ${{ github.event.pull_request.title || '' }}
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
+          PR_HTML_URL: ${{ github.event.pull_request.html_url || '' }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_MERGED: ${{ github.event.pull_request.merged }}
+          PR_MERGE_COMMIT_SHA: ${{ github.event.pull_request.merge_commit_sha || '' }}
+          PUSH_AFTER: ${{ github.event.after || '' }}
+          PUSH_COMMIT_MESSAGES: ${{ toJSON(github.event.commits.*.message) || '[]' }}
+          HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
+          WORKFLOW_TASK_REF: ${{ inputs.task_ref || '' }}
+          WORKFLOW_ACTION: ${{ inputs.action || '' }}
+          WORKFLOW_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ ! -f .github/scripts/sync-asana-checklist.mjs ]; then
+            echo "Sync helper is not on main yet; skipping until this workflow is merged."
+            exit 0
+          fi
+          node .github/scripts/sync-asana-checklist.mjs
