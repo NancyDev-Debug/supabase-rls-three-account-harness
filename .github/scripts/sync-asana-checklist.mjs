@@ -295,15 +295,6 @@ async function main() {
   const action = resolveAction();
   if (!action) return;
 
-  const token = String(process.env.ASANA_PAT || '').trim();
-  if (!token) {
-    throw new Error(
-      'ASANA_PAT is missing. Add your Asana Personal Access Token under ' +
-      'GitHub repository Settings > Secrets and variables > Actions > New repository secret, ' +
-      'using the exact name ASANA_PAT.'
-    );
-  }
-
   const eventName = process.env.GITHUB_EVENT_NAME || '';
   const commitMessages = eventName === 'pull_request'
     ? await githubPullRequestCommitMessages()
@@ -321,6 +312,15 @@ async function main() {
   if (references.taskGids.size === 0 && references.tags.size === 0) {
     log('No supported Asana task URLs or milestone tags found in the PR text, commit messages, or manual task_ref. Exiting successfully.');
     return;
+  }
+
+  const token = String(process.env.ASANA_PAT || '').trim();
+  if (!token) {
+    throw new Error(
+      'ASANA_PAT is missing. Add your Asana Personal Access Token under ' +
+      'GitHub repository Settings > Secrets and variables > Actions > New repository secret, ' +
+      'using the exact name ASANA_PAT.'
+    );
   }
 
   const tasks = await findMatchedTasks(references);
@@ -345,7 +345,9 @@ async function main() {
   const runUrl = (process.env.GITHUB_SERVER_URL || 'https://github.com') + '/' + repo +
     '/actions/runs/' + (process.env.GITHUB_RUN_ID || '');
   const referenceUrl = prUrl || runUrl;
-  const eventKey = sha ? 'sha-' + sha : 'run-' + (process.env.GITHUB_RUN_ID || 'manual');
+  const eventKey = eventName === 'workflow_dispatch'
+    ? 'manual-' + action
+    : (sha ? 'sha-' + sha : 'run-' + (process.env.GITHUB_RUN_ID || 'manual'));
   const context = {
     dryRun: eventName === 'workflow_dispatch' && envBool('WORKFLOW_DRY_RUN'),
     sha,
