@@ -335,9 +335,11 @@ async function main() {
       ' | completed=' + String(task.completed === true));
   }
 
-  const sha = action === 'done'
-    ? (process.env.PR_MERGE_COMMIT_SHA || process.env.PUSH_AFTER || process.env.GITHUB_SHA || '')
-    : (process.env.GITHUB_SHA || '');
+  const sha = eventName === 'workflow_dispatch'
+    ? ''
+    : (action === 'done'
+      ? (process.env.PR_MERGE_COMMIT_SHA || process.env.PUSH_AFTER || process.env.GITHUB_SHA || '')
+      : (process.env.GITHUB_SHA || ''));
   const prUrl = process.env.PR_HTML_URL || '';
   const repo = process.env.GITHUB_REPOSITORY || '';
   const runUrl = (process.env.GITHUB_SERVER_URL || 'https://github.com') + '/' + repo +
