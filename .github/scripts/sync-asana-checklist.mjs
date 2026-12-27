@@ -75,7 +75,7 @@ function extractReferences(texts) {
       }
     }
     while ((match = tagPattern.exec(text)) !== null) {
-      const key = match[1].toLowerCase().replace(/\s+/g, '');
+      const key = match[1].toLowerCase().replace(/[.\s]/g, '');
       if (TAG_BY_KEY.has(key)) tags.add(key);
     }
   }
