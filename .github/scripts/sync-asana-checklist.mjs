@@ -173,7 +173,7 @@ function belongsToProject(task) {
     );
 }
 
-async function findMatchedTasks(references) {
+async function findMatchedTasks(references, includeCompleted = false) {
   const projectTasks = await listProjectTasks();
   const matched = new Map();
 
@@ -192,7 +192,8 @@ async function findMatchedTasks(references) {
   for (const tagKey of references.tags) {
     const tag = TAG_BY_KEY.get(tagKey);
     const matchingTasks = projectTasks.filter((task) =>
-      task.completed !== true && tag.prefix.test(String(task.name || ''))
+      (includeCompleted || task.completed !== true) &&
+      tag.prefix.test(String(task.name || ''))
     );
     for (const task of matchingTasks) matched.set(task.gid, task);
     log('Tag ' + tag.label + ': found ' + matchingTasks.length +
@@ -323,7 +324,12 @@ async function main() {
     );
   }
 
-  const tasks = await findMatchedTasks(references);
+  const includeCompletedForManualDone =
+    eventName === 'workflow_dispatch' && action === 'done';
+  const tasks = await findMatchedTasks(references, includeCompletedForManualDone);
+  if (includeCompletedForManualDone) {
+    log('Manual Done backfill: tag matching includes tasks already marked complete in Asana.');
+  }
   if (tasks.length === 0) {
     log('No tasks matched the supplied URLs/tags in project ' + PROJECT_GID + '. Exiting successfully.');
     return;
