@@ -76,4 +76,9 @@ jobs:
           WORKFLOW_TASK_REF: ${{ inputs.task_ref || '' }}
           WORKFLOW_ACTION: ${{ inputs.action || '' }}
           WORKFLOW_DRY_RUN: ${{ inputs.dry_run }}
-        run: node .github/scripts/sync-asana-checklist.mjs
+        run: |
+          if [ ! -f .github/scripts/sync-asana-checklist.mjs ]; then
+            echo "Sync helper is not on main yet; skipping until this workflow is merged."
+            exit 0
+          fi
+          node .github/scripts/sync-asana-checklist.mjs
