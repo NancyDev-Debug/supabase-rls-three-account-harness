@@ -26,10 +26,12 @@ Many fast-shipped or AI-generated Supabase apps rely on UI-only checks instead o
 ## Run Locally (3 Commands)
 Requires Docker Desktop and the Supabase CLI (also runs automatically in GitHub Actions on every push to `main`).
 
-Testing Asana GitHub Actions
-
 ```bash
 supabase start
 supabase db reset
 supabase test db
 ```
+
+## Documentation
+
+- **[Technical Walkthrough](docs/technical-walkthrough.md)** — explains the three test identities, all 13 pgTAP assertions, RLS policy patterns, local test commands, CI workflow, and how this approach maps to a scoped client audit.
